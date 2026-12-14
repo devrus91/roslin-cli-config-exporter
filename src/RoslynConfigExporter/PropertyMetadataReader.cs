@@ -85,7 +85,11 @@ internal static class PropertyMetadataReader
             return FormatConstant(attribute.ConstructorArguments.Last().Value, property.Type);
         var syntax = property.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).OfType<PropertyDeclarationSyntax>().FirstOrDefault();
         if (syntax?.Initializer?.Value is not { } expression) return null;
-        var model = compilation.GetSemanticModel(expression.SyntaxTree);
+        var propertyTree = compilation.SyntaxTrees.Contains(expression.SyntaxTree)
+            ? expression.SyntaxTree
+            : compilation.SyntaxTrees.FirstOrDefault(tree => tree.FilePath == expression.SyntaxTree.FilePath);
+        if (propertyTree is null) return "Выражение: " + expression;
+        var model = compilation.GetSemanticModel(propertyTree);
         if (TryCollectionValue(expression, model, out var collectionValue))
             return JsonSerializer.Serialize(collectionValue);
         if (expression is CollectionExpressionSyntax { Elements.Count: 0 })
@@ -268,7 +272,9 @@ internal static class PropertyMetadataReader
                 if (!assigned.Add(property.Name)) continue;
                 var expression = PropertyInitializer(property);
                 if (expression is null) continue;
-                var propertyModel = model.Compilation.GetSemanticModel(expression.SyntaxTree);
+                var propertyModel = model.Compilation.SyntaxTrees.Contains(expression.SyntaxTree)
+                    ? model.Compilation.GetSemanticModel(expression.SyntaxTree)
+                    : model;
                 if (!TryValue(expression, propertyModel, out var memberValue, depth + 1)) return false;
                 properties[PropertyKey(property)] = memberValue;
             }
